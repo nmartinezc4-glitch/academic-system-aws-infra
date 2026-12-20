@@ -1,0 +1,8 @@
+# Orden de carga del esquema: un archivo por línea.
+# Formato: nombre.sql [sed]
+# - Solo se admiten nombres simples terminados en .sql (sin carpetas).
+# - La opción "sed" reescribe el nombre de la base de desarrollo a "app" antes de cargar ese archivo.
+# Copia este archivo como schema-order.txt y sustituye los nombres por los tuyos.
+01_esquema.sql
+02_catalogos.sql
+03_datos_semilla.sql sed

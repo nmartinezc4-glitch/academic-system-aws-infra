@@ -1,0 +1,69 @@
+name: sistema-academico
+
+services:
+  db:
+    image: postgres@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?definir POSTGRES_USER}
+      POSTGRES_DB: app
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password, sa_owner_password, sa_app_password]
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ../docker/db/init-prod/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    image: ${REGISTRY:?definir REGISTRY}/sistema-academico-iac/app@${APP_DIGEST:?definir APP_DIGEST}
+    restart: unless-stopped
+    entrypoint: ["sh", "/usr/local/bin/app-entrypoint.sh"]
+    command: ["php-fpm"]
+    environment:
+      APP_ENV: ${APP_ENV:-prod}
+    secrets: [app_secret, database_url]
+    volumes:
+      - uploads-data:/var/www/app/public/uploads
+      - ../docker/app-entrypoint.sh:/usr/local/bin/app-entrypoint.sh:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: ${REGISTRY:?definir REGISTRY}/sistema-academico-iac/web@${WEB_DIGEST:?definir WEB_DIGEST}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - uploads-data:/var/www/app/public/uploads:ro
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      - app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/stub_status || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  db-data:
+  uploads-data:
+
+secrets:
+  postgres_password:
+    file: ../docker/secrets/postgres_password
+  sa_owner_password:
+    file: ../docker/secrets/sa_owner_password
+  sa_app_password:
+    file: ../docker/secrets/sa_app_password
+  app_secret:
+    file: ../docker/secrets/app_secret
+  database_url:
+    file: ../docker/secrets/database_url

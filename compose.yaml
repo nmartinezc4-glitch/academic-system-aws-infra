@@ -1,0 +1,130 @@
+name: sistema-academico
+
+services:
+  db:
+    image: postgres:16
+    env_file: ./docker/postgres.env
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/db/init:/docker-entrypoint-initdb.d:ro
+    secrets:
+      - sa_monitor_password
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      target: app
+    image: sistema-academico-app:dev
+    env_file: ./docker/app.env
+    volumes:
+      - uploads-data:/var/www/app/public/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      target: web
+    image: sistema-academico-web:dev
+    ports:
+      - "127.0.0.1:8080:80"
+    volumes:
+      - uploads-data:/var/www/app/public/uploads:ro
+    depends_on:
+      - app
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8081/stub_status || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  nginx-exporter:
+    profiles: ["monitoring"]
+    image: nginx/nginx-prometheus-exporter:1.5.3@sha256:85666e7fde7e253f1c6d978f9a961245df4c9cdb7677e1866d9bb28e8f9ee41d
+    command: ["--nginx.scrape-uri=http://web:8081/stub_status"]
+    depends_on:
+      web:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  postgres-exporter:
+    profiles: ["monitoring"]
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.21.1@sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615
+    environment:
+      DATA_SOURCE_URI: "db:5432/app?sslmode=disable"
+      DATA_SOURCE_USER: sa_monitor
+      DATA_SOURCE_PASS_FILE: /run/secrets/sa_monitor_password
+    secrets:
+      - sa_monitor_password
+    depends_on:
+      db:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.13.5-distroless@sha256:a50ed27b1ed863a606c301eacc3f1f89d18a5735a96da4798c3809c0d0894b2c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=500MB
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    depends_on:
+      - nginx-exporter
+      - postgres-exporter
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:13.3.2-distroless@sha256:d9425e704fa9dff189966b827fbc9b63befc5b443999c7b82193f1b1a73c74f7
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_ENABLE_FILE_CONFIG: "true"
+      GF_SECURITY_ADMIN_PASSWORD: "$$__file{/run/secrets/grafana_admin_password}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL: ""
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+    secrets: [grafana_admin_password]
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - prometheus
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  db-data:
+  uploads-data:
+  prometheus-data:
+  grafana-data:
+
+secrets:
+  sa_monitor_password:
+    file: ./docker/secrets/sa_monitor_password.txt
+  grafana_admin_password:
+    file: ./docker/secrets/grafana_admin_password.txt

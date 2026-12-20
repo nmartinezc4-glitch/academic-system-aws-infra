@@ -1,0 +1,16 @@
+# Secretos locales: nunca versionar
+docker/secrets/
+.env
+.env.*
+!.env.example
+deploy/.env
+deploy/.env.anterior
+*.tfvars
+!*.tfvars.example
+
+# Datos del esquema que cada usuario aporta
+deploy/schema-order.txt
+schema/
+
+# Respaldos y evidencias locales
+backups/
