@@ -64,3 +64,38 @@ jobs:
 
       - name: Trivy secret scan
         run: trivy fs --scanners secret --exit-code 1 --no-progress .
+
+  tofu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install OpenTofu (pinned)
+        env:
+          TOFU_VERSION: "1.13.11"
+          TOFU_SHA256: "a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44"
+        run: |
+          wget -q "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.tar.gz"
+          echo "${TOFU_SHA256}  tofu_${TOFU_VERSION}_linux_amd64.tar.gz" | sha256sum -c -
+          tar -xzf "tofu_${TOFU_VERSION}_linux_amd64.tar.gz" tofu
+          sudo install -m 0755 tofu /usr/local/bin/tofu
+          rm -f tofu "tofu_${TOFU_VERSION}_linux_amd64.tar.gz"
+          tofu version
+
+      - name: Format check
+        run: tofu fmt -check -recursive -diff infra
+
+      - name: Validate infra/tofu-base
+        working-directory: infra/tofu-base
+        run: |
+          tofu init -backend=false -input=false -lockfile=readonly
+          tofu validate
+
+      - name: Validate infra/tofu
+        working-directory: infra/tofu
+        run: |
+          tofu init -backend=false -input=false -lockfile=readonly
+          tofu validate
