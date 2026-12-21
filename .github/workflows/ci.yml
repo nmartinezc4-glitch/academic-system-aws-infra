@@ -76,7 +76,7 @@ jobs:
       - name: Install OpenTofu (pinned)
         env:
           TOFU_VERSION: "1.13.11"
-          TOFU_SHA256: "0000000000000000000000000000000000000000000000000000000000000000"
+          TOFU_SHA256: "a1a6709a90d0e83a8ad8108df9a1aeec7e9d33127670e5a4ccbe244125a79e44"
         run: |
           wget -q "https://github.com/opentofu/opentofu/releases/download/v${TOFU_VERSION}/tofu_${TOFU_VERSION}_linux_amd64.tar.gz"
           echo "${TOFU_SHA256}  tofu_${TOFU_VERSION}_linux_amd64.tar.gz" | sha256sum -c -
