@@ -56,3 +56,41 @@ resource "aws_budgets_budget" "mensual_5usd" {
     ignore_changes  = [metrics]
   }
 }
+
+resource "aws_budgets_budget" "sin_creditos_3usd" {
+  name             = "Presupuesto-Sin-Creditos-3USD"
+  budget_type      = "COST"
+  time_unit        = "MONTHLY"
+  limit_amount     = "3.0"
+  limit_unit       = "USD"
+  billing_view_arn = "arn:aws:billing::${var.account_id}:billingview/primary"
+
+  cost_types {
+    include_credit             = false
+    include_discount           = true
+    include_other_subscription = true
+    include_recurring          = true
+    include_refund             = true
+    include_subscription       = true
+    include_support            = true
+    include_tax                = true
+    include_upfront            = true
+    use_amortized              = false
+    use_blended                = false
+  }
+
+  dynamic "notification" {
+    for_each = [80, 100]
+    content {
+      comparison_operator        = "GREATER_THAN"
+      notification_type          = "ACTUAL"
+      threshold                  = notification.value
+      threshold_type             = "PERCENTAGE"
+      subscriber_email_addresses = var.alert_emails
+    }
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+}
