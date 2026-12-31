@@ -1,5 +1,5 @@
-# syntax=docker/dockerfile:1
-FROM php:8.5-fpm AS app
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+FROM php:8.5-fpm@sha256:d553ecd923f2c205b416b0823015d9dc1553ac6f45cc9eda534eccb5fa7fd1d9 AS app
 LABEL org.opencontainers.image.source="https://github.com/nmartinezc4-glitch/academic-system-aws-infra"
 
 # Actualizar paquetes base y purgar cabeceras de kernel tras compilar extensiones
@@ -23,7 +23,7 @@ RUN apt-get update \
 
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2.11.4@sha256:e9b7acaf51666397cca0df2e570b7e1bf01a3bb8154737244025b6e215baaa0e /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/app
 ENV APP_ENV=prod
@@ -44,7 +44,7 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
 USER www-data
 EXPOSE 9000
 
-FROM nginx:stable-alpine AS web
+FROM nginx:stable-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS web
 LABEL org.opencontainers.image.source="https://github.com/nmartinezc4-glitch/academic-system-aws-infra"
 # Parche temporal de paquetes Alpine (libxml2, openssl/libcrypto3/libssl3, busybox): quitar cuando nginx:stable-alpine los incluya
 RUN apk upgrade --no-cache libxml2 libcrypto3 libssl3 busybox busybox-binsh ssl_client

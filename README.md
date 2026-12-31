@@ -40,7 +40,7 @@ Deployments were run from the original project, not from this repository.
 | `docs/grafana-dashboard.png` | Standalone | Screenshot of the Grafana dashboard. |
 | `docker/app.env.example`, `docker/postgres.env.example` | Standalone | Example environment variable templates without real secrets. |
 | `.gitignore`, `LICENSE` | Standalone | Repository ignore rules and MIT License covering only the files in this repository. |
-| `Dockerfile`, `.dockerignore` | Requires app | Application container image definition (`app` and `web` stages) and build-context exclusions. Base images, the `composer` image used in `COPY --from`, and the Dockerfile `syntax` directive are referenced by tag, not by digest. |
+| `Dockerfile`, `.dockerignore` | Requires app | Application container image definition (`app` and `web` stages) and build-context exclusions. Base images, the `composer` image and the `syntax` directive are pinned by tag and digest. |
 | `compose.yaml` | Requires app | Local Compose stack and optional monitoring profile. Monitoring images are pinned by tag and digest; the local PostgreSQL image uses a major-version tag only. |
 | `deploy/compose.prod.yaml` | Requires app | Production Compose definition for running the application stack (pins PostgreSQL by digest and expects app/web image digests via environment variables). |
 | `deploy/bootstrap.sh` | Requires app | Host bootstrap script for the production deployment environment. |
@@ -133,15 +133,15 @@ The public workflow (`.github/workflows/ci.yml`) runs on `pull_request` and `pus
 
 ## Accepted risks
 
-*(Vulnerability counts below were measured on 2026-12-25 with Trivy `0.76.2`, vulnerability DB v2 `2026-12-25 19:14:42 UTC`. Monitoring images were scanned with `trivy image --scanners vuln --severity HIGH,CRITICAL` without `--ignore-unfixed`; the production PostgreSQL image was scanned with `--ignore-unfixed` as noted in its row. Review dates are self-imposed maintenance checkpoints.)*
+*(Vulnerability counts below were measured on 2026-12-25 (unless a row states another date) with Trivy `0.76.2`, vulnerability DB v2 `2026-12-25 19:14:42 UTC`. Monitoring images were scanned with `trivy image --scanners vuln --severity HIGH,CRITICAL` without `--ignore-unfixed`; the production PostgreSQL image was scanned with `--ignore-unfixed` as noted in its row. Review dates are self-imposed maintenance checkpoints.)*
 
 | Risk | Details and current controls | Review date |
 | --- | --- | --- |
-| Unpinned external images and Dockerfile syntax | `Dockerfile` references its base images, the `composer` image used in `COPY --from`, and the `# syntax=` directive by tag; `compose.yaml` references the local PostgreSQL image by major-version tag only. Building with `--pull` can pull an image less than 14 days old, and Trivy does not check image age. | 2026-12-30 |
-| Pinned production PostgreSQL image with fixable vulnerabilities | The image pinned in `deploy/compose.prod.yaml` reports `1 CRITICAL` and `43 HIGH` (`44` findings, `35` unique CVEs) with fixes available (scanned 2026-12-25 with `trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed`). The `CRITICAL` one (`CVE-2025-68121`, `crypto/tls`) is in the Go standard library built into `gosu`, which the entrypoint uses only to drop from `root` to `postgres`. It is assessed as not reachable because `gosu` makes no TLS connections; this has not been verified with `govulncheck`. The `HIGH` findings have not been assessed individually here. The database port is not published. | 2026-12-30 |
-| Held Docker and `containerd` packages | Docker and `containerd` packages are held on the host, so they do not receive automatic security patches until manually reviewed and upgraded. | 2026-12-30 |
-| Native ECR scanning coverage | Native ECR image scanning returns `None`; the actual vulnerability check is Trivy before pushing images. | 2026-12-30 |
-| Pinned CI tool versions | Review pinned Trivy, OpenTofu and `gitleaks` versions in `.github/workflows/ci.yml` (tracked in public issue #4). | 2026-12-30 |
+| Local PostgreSQL image and build-time packages not pinned | `compose.yaml` references the local PostgreSQL image by major-version tag only, and packages installed or upgraded with `apt`/`apk` during builds are not pinned. | 2027-01-02 |
+| Pinned production PostgreSQL image with fixable vulnerabilities | The image pinned in `deploy/compose.prod.yaml` reports `43 HIGH` (scanned 2026-12-30) and `1 CRITICAL` (scanned 2026-12-25) with fixes available. `govulncheck` 1.11.0 (binary mode, 2026-12-30) found no calls to vulnerable symbols in `gosu`, covering 29 of the `HIGH` findings and `CVE-2025-68121`. The other 14 `HIGH` are in Debian packages; a newer image that fixes them is to be adopted no earlier than 2027-01-02. The database port is not published. | 2027-01-02 |
+| Held Docker and containerd packages | Held packages get no automatic security patches. Review postponed to the maintenance window. | 2027-01-05 |
+| Native ECR scanning returns `None` | The gate is a Trivy scan before pushing. To be rechecked when the ECR repositories are recreated. | Next apply |
+| Pinned CI tool versions | Review of pinned Trivy, OpenTofu and `gitleaks` versions postponed (public issue #4). | 2027-01-05 |
 | Monitoring stack and Grafana `CVE-2026-142621` | All four monitoring images pinned in `compose.yaml` report `0 CRITICAL` (scanned 2026-12-25 with `trivy image --scanners vuln --severity HIGH,CRITICAL`). Grafana reports `0 CRITICAL` and `107 HIGH` (`14` unique CVEs; `7` in `bin/grafana`, `100` in bundled plugins) and is affected by `CVE-2026-142621` (fixed in `13.3.4`, released 2026-12-22; waiting 14 days); mitigated with `sqlExpressions = false` in `monitoring/grafana/grafana.ini` (mounted read-only), bound to `127.0.0.1` only, no anonymous access, no `Viewer` users, not deployed to AWS. Prometheus reports `0 CRITICAL` and `12 HIGH` (`5` unique CVEs; `6` per Go binary `prometheus`/`promtool`, `0` in OS packages). Nginx exporter reports `0 CRITICAL` and `6 HIGH` (`5` unique CVEs). Postgres exporter reports `0 CRITICAL` and `6 HIGH` (`5` unique CVEs). | 2027-01-05 |
 | ECR credential helper package lag | `amazon-ecr-credential-helper` is installed from Ubuntu `universe` (verified by `apt`), but Ubuntu's packaged version lags behind the upstream release. | 2027-01-15 |
 | S3 bucket encryption check (`AVD-AWS-0132`) | The bucket uses SSE-S3 instead of a customer-managed KMS key. Ignored via `#trivy:ignore:AVD-AWS-0132:exp:2027-06-06` in `infra/tofu/s3.tf` (conservative review date, not an AWS expiration; CI will intentionally fail on that date). | 2027-06-06 |
@@ -155,7 +155,7 @@ The public workflow (`.github/workflows/ci.yml`) runs on `pull_request` and `pus
 - **Not runnable on its own for the full app:** building and running the application requires the team's Symfony source code and SQL schema, which are not part of this repository.
 - **Deployment scripts kept as reference:** `deploy/load-schema.sh` and `scripts/send-bundle.sh` were adjusted to remove project-specific paths and names, and have not been executed end to end since their latest edits.
 - **Public-only differences:** this repository uses its own `.gitignore`, `.github/workflows/ci.yml` and `LICENSE`; `Dockerfile` points source labels to this repository; `deploy/load-schema.sh` defaults `SCHEMA_DIR` to `../schema`; `deploy/schema-order.example.txt` replaces the private load-order file; `scripts/send-bundle.sh` includes a reference header and a generalized path; `infra/tofu-base/terraform.tfvars.example` is provided as a template; and `variables.tf` descriptions are in English.
-- **Last synchronized point:** synchronized from the private source copy up to commit `780a790`.
+- **Last synchronized point:** synchronized from the private source copy up to commit `9a56140`.
 
 ## How to use
 
