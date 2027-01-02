@@ -2,7 +2,7 @@ name: sistema-academico
 
 services:
   db:
-    image: postgres@sha256:07abc3f43c9395b0bdbbab36bc25ddb0e8d83cd4fcafb5fb7d6abe14ff156dd8
+    image: postgres@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:?definir POSTGRES_USER}
