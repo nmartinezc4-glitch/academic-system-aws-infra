@@ -43,7 +43,7 @@ Los despliegues se ejecutaron desde el proyecto original, no desde este reposito
 | `docker/app.env.example`, `docker/postgres.env.example` | Autónomo | Plantillas de variables de entorno de ejemplo sin secretos reales. |
 | `.gitignore`, `LICENSE` | Autónomo | Reglas de exclusión de Git y Licencia MIT que cubre solo los archivos de este repositorio. |
 | `Dockerfile`, `.dockerignore` | Requiere app | Definición de las imágenes de la aplicación (etapas `app` y `web`) y exclusiones del contexto. Las imágenes base, la de `composer` y la directiva `syntax` están fijadas por etiqueta y digest. |
-| `compose.yaml` | Requiere app | Pila local de Compose y perfil opcional de monitoreo. Las imágenes de monitoreo están fijadas por etiqueta y digest; la imagen local de PostgreSQL usa solo etiqueta de versión mayor. |
+| `compose.yaml` | Requiere app | Pila local de Compose y perfil opcional de monitoreo. Las imágenes descargadas están fijadas por etiqueta y digest; las de la aplicación se construyen en local. |
 | `deploy/compose.prod.yaml` | Requiere app | Definición de Compose para producción (fija PostgreSQL por digest y espera los digests de `app` y `web` mediante variables de entorno). |
 | `deploy/bootstrap.sh` | Requiere app | Script de preparación del host para el entorno de despliegue en producción. |
 | `docker/app-entrypoint.sh` | Requiere app | Script de entrada (entrypoint) del contenedor de la aplicación. |
@@ -139,8 +139,8 @@ El flujo público (`.github/workflows/ci.yml`) se ejecuta en `pull_request` y `p
 
 | Riesgo | Detalles y controles actuales | Fecha de revisión |
 | --- | --- | --- |
-| PostgreSQL local y paquetes de construcción sin fijar | `compose.yaml` referencia el PostgreSQL local solo por versión mayor, y los paquetes instalados o actualizados con `apt`/`apk` al construir no están fijados. | 2027-01-02 |
-| PostgreSQL de producción con vulnerabilidades corregibles | La imagen fijada en `deploy/compose.prod.yaml` reporta `43 HIGH` (escaneo del 2026-12-30) y `1 CRITICAL` (escaneo del 2026-12-25) con parche disponible. `govulncheck` 1.11.0 (modo binario, 2026-12-30) no encontró llamadas a símbolos vulnerables en `gosu`, lo que cubre 29 de los `HIGH` y `CVE-2025-68121`. Los otros 14 `HIGH` están en paquetes de Debian; una imagen más nueva que los corrige se adoptará no antes del 2027-01-02. El puerto de la base de datos no se publica. | 2027-01-02 |
+| Paquetes de construcción sin fijar | Los paquetes instalados o actualizados con `apt`/`apk` al construir las imágenes no están fijados. | Sin fecha |
+| Imagen de PostgreSQL con hallazgos corregibles en `gosu` | La imagen usada en local y en `deploy/compose.prod.yaml` no reporta hallazgos `HIGH` ni `CRITICAL` corregibles en paquetes Debian, y sí `29 HIGH` y `1 CRITICAL` en `gosu` (escaneo del 2027-01-02). `govulncheck` 1.11.0 (modo binario, 2026-12-30, mismo SHA-256 de `gosu`) no encontró llamadas a símbolos vulnerables. Probada en local; no desplegada en AWS desde este cambio. | 2027-02-01 |
 | Paquetes de Docker y containerd retenidos | No reciben parches de seguridad automáticos. Revisión pospuesta a la ventana de mantenimiento. | 2027-01-05 |
 | El escaneo nativo de ECR devuelve `None` | El control es un escaneo con Trivy antes de subir. Se volverá a comprobar al recrear los repositorios. | Próximo apply |
 | Versiones fijadas de herramientas del CI | Revisión de Trivy, OpenTofu y `gitleaks` pospuesta (issue pública #4). | 2027-01-05 |
@@ -157,7 +157,7 @@ El flujo público (`.github/workflows/ci.yml`) se ejecuta en `pull_request` y `p
 - **No es ejecutable por sí solo para la aplicación completa:** construir y ejecutar la aplicación requiere el código fuente en Symfony y el esquema SQL del equipo, que no forman parte de este repositorio.
 - **Scripts de despliegue conservados como referencia:** `deploy/load-schema.sh` y `scripts/send-bundle.sh` se ajustaron para eliminar rutas y nombres específicos del proyecto, y no se han ejecutado de principio a fin desde sus últimos cambios.
 - **Diferencias exclusivas del repositorio público:** este repositorio usa su propio `.gitignore`, `.github/workflows/ci.yml` y `LICENSE`; `Dockerfile` apunta las etiquetas de origen a este repositorio; `deploy/load-schema.sh` usa `../schema` como valor por defecto para `SCHEMA_DIR`; `deploy/schema-order.example.txt` reemplaza el archivo privado de orden de carga; `scripts/send-bundle.sh` incluye una cabecera de referencia y una ruta generalizada; se provee `infra/tofu-base/terraform.tfvars.example` como plantilla; y las descripciones de `variables.tf` están en inglés.
-- **Último punto sincronizado:** sincronizado desde la copia privada hasta el commit `9a56140`.
+- **Último punto sincronizado:** sincronizado desde la copia privada hasta el commit `5e3e478`.
 
 ## Cómo usar
 

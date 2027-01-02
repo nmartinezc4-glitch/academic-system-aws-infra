@@ -41,7 +41,7 @@ Deployments were run from the original project, not from this repository.
 | `docker/app.env.example`, `docker/postgres.env.example` | Standalone | Example environment variable templates without real secrets. |
 | `.gitignore`, `LICENSE` | Standalone | Repository ignore rules and MIT License covering only the files in this repository. |
 | `Dockerfile`, `.dockerignore` | Requires app | Application container image definition (`app` and `web` stages) and build-context exclusions. Base images, the `composer` image and the `syntax` directive are pinned by tag and digest. |
-| `compose.yaml` | Requires app | Local Compose stack and optional monitoring profile. Monitoring images are pinned by tag and digest; the local PostgreSQL image uses a major-version tag only. |
+| `compose.yaml` | Requires app | Local Compose stack and optional monitoring profile. Pulled images are pinned by tag and digest; the application images are built locally. |
 | `deploy/compose.prod.yaml` | Requires app | Production Compose definition for running the application stack (pins PostgreSQL by digest and expects app/web image digests via environment variables). |
 | `deploy/bootstrap.sh` | Requires app | Host bootstrap script for the production deployment environment. |
 | `docker/app-entrypoint.sh` | Requires app | Application container entrypoint script. |
@@ -137,8 +137,8 @@ The public workflow (`.github/workflows/ci.yml`) runs on `pull_request` and `pus
 
 | Risk | Details and current controls | Review date |
 | --- | --- | --- |
-| Local PostgreSQL image and build-time packages not pinned | `compose.yaml` references the local PostgreSQL image by major-version tag only, and packages installed or upgraded with `apt`/`apk` during builds are not pinned. | 2027-01-02 |
-| Pinned production PostgreSQL image with fixable vulnerabilities | The image pinned in `deploy/compose.prod.yaml` reports `43 HIGH` (scanned 2026-12-30) and `1 CRITICAL` (scanned 2026-12-25) with fixes available. `govulncheck` 1.11.0 (binary mode, 2026-12-30) found no calls to vulnerable symbols in `gosu`, covering 29 of the `HIGH` findings and `CVE-2025-68121`. The other 14 `HIGH` are in Debian packages; a newer image that fixes them is to be adopted no earlier than 2027-01-02. The database port is not published. | 2027-01-02 |
+| Build-time packages not pinned | Packages installed or upgraded with `apt`/`apk` during image builds are not pinned. | No date |
+| PostgreSQL image with fixable findings in `gosu` | The image used locally and in `deploy/compose.prod.yaml` reports no fixable `HIGH` or `CRITICAL` findings in Debian packages, and `29 HIGH` and `1 CRITICAL` in `gosu` (scanned 2027-01-02). `govulncheck` 1.11.0 (binary mode, 2026-12-30, same `gosu` SHA-256) found no calls to vulnerable symbols. Tested locally; not deployed to AWS since this change. | 2027-02-01 |
 | Held Docker and containerd packages | Held packages get no automatic security patches. Review postponed to the maintenance window. | 2027-01-05 |
 | Native ECR scanning returns `None` | The gate is a Trivy scan before pushing. To be rechecked when the ECR repositories are recreated. | Next apply |
 | Pinned CI tool versions | Review of pinned Trivy, OpenTofu and `gitleaks` versions postponed (public issue #4). | 2027-01-05 |
@@ -155,7 +155,7 @@ The public workflow (`.github/workflows/ci.yml`) runs on `pull_request` and `pus
 - **Not runnable on its own for the full app:** building and running the application requires the team's Symfony source code and SQL schema, which are not part of this repository.
 - **Deployment scripts kept as reference:** `deploy/load-schema.sh` and `scripts/send-bundle.sh` were adjusted to remove project-specific paths and names, and have not been executed end to end since their latest edits.
 - **Public-only differences:** this repository uses its own `.gitignore`, `.github/workflows/ci.yml` and `LICENSE`; `Dockerfile` points source labels to this repository; `deploy/load-schema.sh` defaults `SCHEMA_DIR` to `../schema`; `deploy/schema-order.example.txt` replaces the private load-order file; `scripts/send-bundle.sh` includes a reference header and a generalized path; `infra/tofu-base/terraform.tfvars.example` is provided as a template; and `variables.tf` descriptions are in English.
-- **Last synchronized point:** synchronized from the private source copy up to commit `9a56140`.
+- **Last synchronized point:** synchronized from the private source copy up to commit `5e3e478`.
 
 ## How to use
 
